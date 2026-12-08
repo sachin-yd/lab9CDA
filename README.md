@@ -19,6 +19,18 @@ Database Storage, independently of the Commerce app-management State records.
    action so the application's post-deployment hook can create the indexes.
    The existing generated Commerce extension hooks are unchanged.
 
+   For GitHub deployments, the Deploy step must map the `IMSORGID` environment
+   secret to `AIO_PROJECT_ORG_IMS__ORG__ID`. The numeric `AIO_PROJECT_ORG_ID` is a
+   different value and cannot replace it. The App Management post-deployment hook
+   uses the IMS organization value to send the required `x-gw-ims-org-id` header.
+   The Deploy step also passes `WELCOME_CUSTOMER_KEY_SECRET` to the notifier.
+   Both values are checked before deployment without printing them.
+
+   A workflow rerun uses its original commit. After correcting workflow inputs,
+   deploy a newly reviewed commit through CI rather than rerunning the old failed
+   commit. A failed post-deployment hook may leave actions already deployed, so
+   verify Stage setup and installation after the successful replacement run.
+
 The post-deployment hook invokes `welcome-storage/setup` using the selected CLI
 workspace. The setup action and notifier both inject IMS credentials using
 `include-ims-credentials: true`. The generated app-management installation action

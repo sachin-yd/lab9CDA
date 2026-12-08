@@ -46,6 +46,19 @@ jobs:
         with:
           os: ${{ matrix.os }}
           command: build
+      - name: Validate deploy inputs
+        env:
+          IMS_ORG_ID: ${{ secrets.IMSORGID }}
+          CUSTOMER_KEY_SECRET: ${{ secrets.WELCOME_CUSTOMER_KEY_SECRET }}
+        run: |
+          node <<'NODE'
+          if (!/^[A-Za-z0-9]+@AdobeOrg$/.test(process.env.IMS_ORG_ID || '')) {
+            throw new Error('Configure IMSORGID as an environment secret before deployment');
+          }
+          if (!process.env.CUSTOMER_KEY_SECRET || process.env.CUSTOMER_KEY_SECRET.trim().length < 32) {
+            throw new Error('Configure WELCOME_CUSTOMER_KEY_SECRET as an environment secret before deployment');
+          }
+          NODE
       - name: Deploy
         env:
           AIO_RUNTIME_NAMESPACE: ${{ secrets.AIO_RUNTIME_NAMESPACE }}
@@ -53,9 +66,11 @@ jobs:
           AIO_PROJECT_ID: ${{ secrets.AIO_PROJECT_ID }}
           AIO_PROJECT_NAME: ${{ secrets.AIO_PROJECT_NAME }}
           AIO_PROJECT_ORG_ID: ${{ secrets.AIO_PROJECT_ORG_ID }}
+          AIO_PROJECT_ORG_IMS__ORG__ID: ${{ secrets.IMSORGID }}
           AIO_PROJECT_WORKSPACE_ID: ${{ secrets.AIO_PROJECT_WORKSPACE_ID }}
           AIO_PROJECT_WORKSPACE_NAME: ${{ secrets.AIO_PROJECT_WORKSPACE_NAME }}
           AIO_PROJECT_WORKSPACE_DETAILS_SERVICES: ${{ secrets.AIO_PROJECT_WORKSPACE_DETAILS_SERVICES }}
+          WELCOME_CUSTOMER_KEY_SECRET: ${{ secrets.WELCOME_CUSTOMER_KEY_SECRET }}
         uses: adobe/aio-apps-action@4.1.0
         with:
           os: ${{ matrix.os }}
