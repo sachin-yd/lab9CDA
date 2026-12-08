@@ -24,7 +24,30 @@ Database Storage, independently of the Commerce app-management State records.
    different value and cannot replace it. The App Management post-deployment hook
    uses the IMS organization value to send the required `x-gw-ims-org-id` header.
    The Deploy step also passes `WELCOME_CUSTOMER_KEY_SECRET` to the notifier.
-   Both values are checked before deployment without printing them.
+   The complete deployment configuration is validated before authentication and
+   deployment without printing values.
+
+   The App Management upgrade request requires organization name, project title,
+   and workspace title in addition to the identifiers. Add these **Environment
+   variables** (not credentials) under GitHub Settings > Environments:
+
+   | Variable | Stage value from the workspace export |
+   | --- | --- |
+   | `AIO_PROJECT_ORG_NAME` | `project.org.name` |
+   | `AIO_PROJECT_TITLE` | `project.title` |
+   | `AIO_PROJECT_WORKSPACE_TITLE` | `project.workspace.title` |
+
+   Configure them in `stage`, and in `stage-deploy` before switching to the
+   reviewer-gated workflow. Production must use its own exact metadata when a
+   release is authorized; do not populate or execute Production for this lab.
+   Titles may differ from names, so the workflows require the exact values rather
+   than substituting IDs or guessed labels. Keep the existing 15 credential
+   settings as **Environment secrets**.
+
+   The workflows use Node 24, `npm ci`, and CLI 11.2.0. They retain the supported
+   Adobe 1.3.0 setup and 4.1.0 app actions. Those actions internally declare Node 20;
+   GitHub currently runs them on Node 24 and can still report a deprecation warning.
+   That warning is separate from the missing-metadata deployment failure.
 
    A workflow rerun uses its original commit. After correcting workflow inputs,
    deploy a newly reviewed commit through CI rather than rerunning the old failed

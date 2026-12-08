@@ -12,7 +12,7 @@ jobs:
     strategy:
       max-parallel: 1
       matrix:
-        node-version: ['20']
+        node-version: ['24']
         os: [ubuntu-latest]
     steps:
       - name: Checkout
@@ -21,13 +21,35 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
-      - name: npm install
-        run: npm i
+      - name: npm ci
+        run: npm ci
+      - name: Validate complete Stage deployment context
+        env:
+          CLIENTID: ${{ secrets.CLIENTID }}
+          CLIENTSECRET: ${{ secrets.CLIENTSECRET }}
+          TECHNICALACCID: ${{ secrets.TECHNICALACCID }}
+          TECHNICALACCEMAIL: ${{ secrets.TECHNICALACCEMAIL }}
+          IMSORGID: ${{ secrets.IMSORGID }}
+          SCOPES: ${{ secrets.SCOPES }}
+          AIO_RUNTIME_NAMESPACE: ${{ secrets.AIO_RUNTIME_NAMESPACE }}
+          AIO_RUNTIME_AUTH: ${{ secrets.AIO_RUNTIME_AUTH }}
+          AIO_PROJECT_ID: ${{ secrets.AIO_PROJECT_ID }}
+          AIO_PROJECT_NAME: ${{ secrets.AIO_PROJECT_NAME }}
+          AIO_PROJECT_TITLE: ${{ vars.AIO_PROJECT_TITLE }}
+          AIO_PROJECT_ORG_ID: ${{ secrets.AIO_PROJECT_ORG_ID }}
+          AIO_PROJECT_ORG_NAME: ${{ vars.AIO_PROJECT_ORG_NAME }}
+          AIO_PROJECT_ORG_IMS__ORG__ID: ${{ secrets.IMSORGID }}
+          AIO_PROJECT_WORKSPACE_ID: ${{ secrets.AIO_PROJECT_WORKSPACE_ID }}
+          AIO_PROJECT_WORKSPACE_NAME: ${{ secrets.AIO_PROJECT_WORKSPACE_NAME }}
+          AIO_PROJECT_WORKSPACE_TITLE: ${{ vars.AIO_PROJECT_WORKSPACE_TITLE }}
+          AIO_PROJECT_WORKSPACE_DETAILS_SERVICES: ${{ secrets.AIO_PROJECT_WORKSPACE_DETAILS_SERVICES }}
+          WELCOME_CUSTOMER_KEY_SECRET: ${{ secrets.WELCOME_CUSTOMER_KEY_SECRET }}
+        run: node scripts/validate-deploy.cjs Stage
       - name: Setup CLI
         uses: adobe/aio-cli-setup-action@1.3.0
         with:
           os: ${{ matrix.os }}
-          version: 11.x.x
+          version: 11.2.0
       - name: Auth
         uses: adobe/aio-apps-action@4.1.0
         with:
@@ -39,6 +61,17 @@ jobs:
           TECHNICALACCOUNTEMAIL: ${{ secrets.TECHNICALACCEMAIL }}
           IMSORGID: ${{ secrets.IMSORGID }}
           SCOPES: ${{ secrets.SCOPES }}
+      - name: Mask generated authentication values
+        run: |
+          node <<'NODE'
+          for (const name of ['AIO_IMS_CONTEXTS_CLI_ACCESS__TOKEN_TOKEN', 'IMS_OAUTH_S2S_CLIENT_SECRET']) {
+            const value = process.env[name];
+            if (!value) throw new Error('Adobe authentication did not export the required value');
+            console.log(`::add-mask::${value.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A')}`);
+          }
+          NODE
+      - name: Verify application
+        run: npm test && npm run typecheck && aio app test
       - name: Build
         env:
           AIO_RUNTIME_NAMESPACE: ${{ secrets.AIO_RUNTIME_NAMESPACE }}
@@ -46,29 +79,19 @@ jobs:
         with:
           os: ${{ matrix.os }}
           command: build
-      - name: Validate deploy inputs
-        env:
-          IMS_ORG_ID: ${{ secrets.IMSORGID }}
-          CUSTOMER_KEY_SECRET: ${{ secrets.WELCOME_CUSTOMER_KEY_SECRET }}
-        run: |
-          node <<'NODE'
-          if (!/^[A-Za-z0-9]+@AdobeOrg$/.test(process.env.IMS_ORG_ID || '')) {
-            throw new Error('Configure IMSORGID as an environment secret before deployment');
-          }
-          if (!process.env.CUSTOMER_KEY_SECRET || process.env.CUSTOMER_KEY_SECRET.trim().length < 32) {
-            throw new Error('Configure WELCOME_CUSTOMER_KEY_SECRET as an environment secret before deployment');
-          }
-          NODE
       - name: Deploy
         env:
           AIO_RUNTIME_NAMESPACE: ${{ secrets.AIO_RUNTIME_NAMESPACE }}
           AIO_RUNTIME_AUTH: ${{ secrets.AIO_RUNTIME_AUTH }}
           AIO_PROJECT_ID: ${{ secrets.AIO_PROJECT_ID }}
           AIO_PROJECT_NAME: ${{ secrets.AIO_PROJECT_NAME }}
+          AIO_PROJECT_TITLE: ${{ vars.AIO_PROJECT_TITLE }}
           AIO_PROJECT_ORG_ID: ${{ secrets.AIO_PROJECT_ORG_ID }}
+          AIO_PROJECT_ORG_NAME: ${{ vars.AIO_PROJECT_ORG_NAME }}
           AIO_PROJECT_ORG_IMS__ORG__ID: ${{ secrets.IMSORGID }}
           AIO_PROJECT_WORKSPACE_ID: ${{ secrets.AIO_PROJECT_WORKSPACE_ID }}
           AIO_PROJECT_WORKSPACE_NAME: ${{ secrets.AIO_PROJECT_WORKSPACE_NAME }}
+          AIO_PROJECT_WORKSPACE_TITLE: ${{ vars.AIO_PROJECT_WORKSPACE_TITLE }}
           AIO_PROJECT_WORKSPACE_DETAILS_SERVICES: ${{ secrets.AIO_PROJECT_WORKSPACE_DETAILS_SERVICES }}
           WELCOME_CUSTOMER_KEY_SECRET: ${{ secrets.WELCOME_CUSTOMER_KEY_SECRET }}
         uses: adobe/aio-apps-action@4.1.0
