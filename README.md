@@ -117,8 +117,43 @@ npm test
 npm run typecheck
 aio app test
 aio app build --no-web-assets
+npm run verify:artifacts
 ```
 
 Tests use mocked Database Storage and HTTP clients, not live customer data.
 The application and extension test hooks run the existing Node test suite through
 `aio app test`; they do not substitute an empty Jest test directory.
+
+### CI artifact verification and secret scanning
+
+Every pull request, push to `main`, and published release runs the shared
+`secret_scan.yml` job before application checks or deployment. It installs
+Gitleaks **8.30.1**, scans full Git history with redacted output, and fails on a
+finding. The scan does not receive Stage or Production secrets, run application
+code, or upload source or credential files. It also runs for fork pull requests.
+
+Pull requests run `npm ci`, `npm test`, type checking, `aio app test`, the Adobe
+Build action (`aio app build`), and `npm run verify:artifacts` without workspace
+credentials. The existing Stage-authenticated matrix runs only for trusted,
+same-repository pull requests after those checks pass. No PR job deploys.
+
+After each build, `npm run verify:artifacts` runs the installed Adobe
+`aio-commerce-lib-app generate all` command. It rejects generated manifest,
+runtime action, extension configuration, or package import alias drift. New
+generated files, including ignored files, must be included in the reviewed commit.
+The verifier prints file paths, not raw diffs. It regenerates files in the
+working tree: if it fails, inspect the changes, confirm they match
+`app.commerce.config.ts`, and commit the reviewed generated output. Do not edit
+generated files by hand. Stage and Production deployment cannot proceed if
+either the scan or artifact verification fails.
+
+For the same history scan locally, install the pinned Gitleaks version and run:
+
+```sh
+gitleaks git . --redact --no-banner --ignore-gitleaks-allow --log-opts="--all"
+```
+
+The history scan covers commits, not uncommitted files. Commit only reviewed
+changes, scan before pushing, and never commit `.env`, `.aio`, or workspace
+credential exports. These gates do not by themselves configure GitHub reviewers,
+complete the separate `stage-deploy` environment, or authorize a Production run.

@@ -20,6 +20,7 @@
     "test": "node --test",
     "typecheck:actions": "tsc --noEmit -p tsconfig.json",
     "typecheck": "npm run typecheck:actions",
+    "verify:artifacts": "node scripts/verify-generated-artifacts.cjs",
     "postinstall": "npx aio-commerce-lib-app hooks postinstall"
   },
   "imports": {

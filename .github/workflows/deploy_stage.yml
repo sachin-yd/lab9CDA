@@ -4,8 +4,16 @@ on:
   push:
     branches:
       - main
+
+permissions:
+  contents: read
+
 jobs:
+  secret-scan:
+    uses: ./.github/workflows/secret_scan.yml
+
   deploy:
+    needs: secret-scan
     name: Deploy to Stage
     runs-on: ${{ matrix.os }}
     environment: stage
@@ -79,6 +87,8 @@ jobs:
         with:
           os: ${{ matrix.os }}
           command: build
+      - name: Verify generated App Management artifacts
+        run: npm run verify:artifacts
       - name: Deploy
         env:
           AIO_RUNTIME_NAMESPACE: ${{ secrets.AIO_RUNTIME_NAMESPACE }}
