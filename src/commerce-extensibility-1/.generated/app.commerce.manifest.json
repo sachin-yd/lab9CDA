@@ -1,0 +1,40 @@
+{
+  "eventing": {
+    "commerce": [
+      {
+        "events": [
+          {
+            "description": "Post-commit customer save. The handler skips updates.",
+            "fields": [
+              {
+                "name": "email"
+              },
+              {
+                "name": "created_at"
+              },
+              {
+                "name": "updated_at"
+              }
+            ],
+            "label": "Customer Saved",
+            "name": "observer.customer_save_commit_after",
+            "runtimeActions": [
+              "my-app/welcome-notifier"
+            ]
+          }
+        ],
+        "provider": {
+          "description": "Customer account save events for the welcome notifier.",
+          "label": "Customer Welcome Events"
+        }
+      }
+    ]
+  },
+  "metadata": {
+    "description": "Notifies an external welcome service asynchronously when a new customer account is created via headless GraphQL registration.",
+    "displayName": "Customer Welcome Notifier",
+    "id": "customer-welcome-notifier",
+    "upgradeMode": "manual",
+    "version": "1.0.0"
+  }
+}
