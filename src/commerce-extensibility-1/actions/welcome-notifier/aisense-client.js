@@ -1,71 +1,85 @@
 const CAPTURE_URL = 'https://aisenseapi.com/services/v1/webhook_capture';
-const MAX_ATTEMPTS = 3;
 const TIMEOUT_MS = 5000;
 
+/** @typedef {'upstream_rejected' | 'upstream_unavailable' | 'timeout' | 'network' | 'invalid_capture_response'} ErrorCategory */
+
+export class WelcomeServiceError extends Error {
+  /**
+   * @param {ErrorCategory} category
+   * @param {number} [status]
+   */
+  constructor(category, status) {
+    super('Welcome service request failed');
+    this.name = 'WelcomeServiceError';
+    this.category = category;
+    this.status = status;
+  }
+}
+
+/** @param {unknown} value */
 function captureUpdateUrl(value) {
-  if (typeof value !== 'string') throw new Error('Invalid capture response');
+  if (typeof value !== 'string') throw new WelcomeServiceError('invalid_capture_response');
   const url = new URL(value);
   if (url.protocol !== 'https:' || url.hostname !== 'aisenseapi.com' ||
       url.username || url.password || url.port ||
       !url.pathname.startsWith('/services/v1/webhook_capture/') ||
       url.search || url.hash) {
-    throw new Error('Invalid capture response');
+    throw new WelcomeServiceError('invalid_capture_response');
   }
   return url.href;
 }
 
-function isTransient(error) {
-  return (typeof error.status === 'number' && error.status >= 500 && error.status <= 599) ||
-    error.name === 'AbortError' || error.name === 'TimeoutError' ||
-    error.code === 'ETIMEDOUT' || error.code === 'ECONNRESET' ||
-    error.name === 'TypeError';
-}
-
-async function post(url, options, operation, captureId) {
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-    try {
-      const response = await fetch(url, { method: 'POST', ...options, signal: controller.signal });
-      if (!response.ok) {
-        const error = new Error('Remote request failed');
-        error.status = response.status;
-        throw error;
-      }
-      return response;
-    } catch (error) {
-      console.error('welcome_notifier_http_error', {
-        operation, attempt, capture_id: captureId,
-        errorType: error?.name ?? 'UnknownError', status: error?.status,
-      });
-      if (attempt === MAX_ATTEMPTS || !isTransient(error)) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 100 * 2 ** (attempt - 1)));
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-}
-
-export async function notifyWelcome(email, createdAt) {
-  const sessionResponse = await post(CAPTURE_URL, {}, 'create_capture');
-  let session;
+/**
+ * @param {string} url
+ * @param {RequestInit} options
+ * @param {boolean} [readJson]
+ */
+async function post(url, options, readJson = false) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    session = await sessionResponse.json();
-    if (typeof session?.capture_id !== 'string' || !session.capture_id ||
-        typeof session.update_url !== 'string') {
-      throw new Error('Invalid capture response');
-    }
-    session.update_url = captureUpdateUrl(session.update_url);
-  } catch (error) {
-    console.error('welcome_notifier_http_error', {
-      operation: 'parse_capture', errorType: error?.name ?? 'UnknownError',
+    const response = await fetch(url, {
+      method: 'POST', ...options, redirect: 'error', signal: controller.signal,
     });
-    throw error;
+    if (!response.ok) {
+      throw new WelcomeServiceError(
+        response.status >= 500 ? 'upstream_unavailable' : 'upstream_rejected', response.status,
+      );
+    }
+    return readJson ? await response.json() : undefined;
+  } catch (error) {
+    if (error instanceof WelcomeServiceError) throw error;
+    if (error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name)) {
+      throw new WelcomeServiceError('timeout');
+    }
+    throw new WelcomeServiceError(error instanceof SyntaxError ? 'invalid_capture_response' : 'network');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * @param {string} email
+ * @param {string} createdAt
+ */
+export async function notifyWelcome(email, createdAt) {
+  const session = await post(CAPTURE_URL, {}, true);
+  if (!session || typeof session !== 'object' ||
+      !('capture_id' in session) || typeof session.capture_id !== 'string' ||
+      !session.capture_id || session.capture_id.length > 256 ||
+      !('update_url' in session) || typeof session.update_url !== 'string') {
+    throw new WelcomeServiceError('invalid_capture_response');
+  }
+  let updateUrl;
+  try {
+    updateUrl = captureUpdateUrl(session.update_url);
+  } catch {
+    throw new WelcomeServiceError('invalid_capture_response');
   }
 
-  await post(session.update_url, {
+  await post(updateUrl, {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, created_at: createdAt }),
-  }, 'send_welcome', session.capture_id);
+  });
   return session.capture_id;
 }

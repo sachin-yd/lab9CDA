@@ -7,7 +7,8 @@
     "noEmit": true
   },
   "exclude": [
-    "src/**/web-src/**"
+    "src/**/web-src/**",
+    "src/**/__tests__/**"
   ],
   "extends": [
     "@tsconfig/bases/recommended",
@@ -16,6 +17,7 @@
   ],
   "include": [
     "src/**/.generated/actions/**/*.js",
+    "src/**/actions/**/*.js",
     "app.commerce.config.ts",
     "app.commerce.config.mts",
     "app.commerce.config.cts",

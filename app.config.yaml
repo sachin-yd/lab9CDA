@@ -1,3 +1,20 @@
+application:
+  hooks:
+    test: npm test
+    post-app-deploy: node scripts/setup-database.cjs
+  runtimeManifest:
+    database:
+      auto-provision: true
+      region: amer
+    packages:
+      welcome-storage:
+        actions:
+          setup:
+            function: src/commerce-extensibility-1/actions/setup-database/index.js
+            web: 'no'
+            runtime: nodejs:24
+            annotations:
+              include-ims-credentials: true
 
 extensions:
   # This extension is required for app management. Do not remove.

@@ -6,6 +6,8 @@
     "@adobe/aio-commerce-lib-app": "^2.0.0",
     "@adobe/aio-commerce-lib-config": "1.8.0",
     "@adobe/aio-commerce-sdk": "^2.1.1",
+    "@adobe/aio-lib-core-auth": "^1.2.0",
+    "@adobe/aio-lib-db": "^1.1.0",
     "@ljharb/tsconfig": "^0.2.3",
     "ts-loader": "^9.6.2",
     "typescript": "^6.0.3"
