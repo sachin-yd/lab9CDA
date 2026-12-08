@@ -6,4 +6,3 @@ node_modules/
 .aio.*
 dist/
 .parcel-cache/
-sachin/
