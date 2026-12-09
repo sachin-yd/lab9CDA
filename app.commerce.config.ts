@@ -5,7 +5,8 @@ export default defineConfig({
     id: "customer-welcome-notifier",
     displayName: "Customer Welcome Notifier",
     description: "Notifies an external welcome service asynchronously when a new customer account is created via headless GraphQL registration.",
-    version: "1.0.0",
+    version: "1.1.1",
+    upgradeMode: "manual",
   },
   eventing: {
     commerce: [
@@ -20,6 +21,7 @@ export default defineConfig({
             label: "Customer Saved",
             description: "Post-commit customer save. The handler skips updates.",
             fields: [
+              { name: "entity_id" },
               { name: "email" },
               { name: "created_at" },
               { name: "updated_at" },
@@ -29,5 +31,20 @@ export default defineConfig({
         ],
       },
     ],
+  },
+  adminUi: {
+    customer: {
+      massActions: [
+        {
+          id: "welcome-delivery-history",
+          label: "Welcome Delivery History",
+          title: "Welcome Delivery History",
+          type: "view",
+          path: "#/delivery-history",
+          aclProtected: true,
+          selectionLimit: 1,
+        },
+      ],
+    },
   },
 });

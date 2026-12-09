@@ -4,5 +4,8 @@ node_modules/
 !.env.example
 .aio
 .aio.*
+workspace.json
+.aws.tmp.creds.json
 dist/
 .parcel-cache/
+src/**/web-src/src/config.json

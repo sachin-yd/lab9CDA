@@ -1,0 +1,28 @@
+html,
+body {
+  margin: 0;
+  font-family: "Adobe Clean", sans-serif;
+}
+
+.delivery-history {
+  padding: 24px;
+}
+
+.delivery-history table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.delivery-history th,
+.delivery-history td {
+  padding: 8px;
+  border-bottom: 1px solid #ddd;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.history-controls {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+}

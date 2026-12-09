@@ -1,4 +1,5 @@
 import { notifyWelcome, WelcomeServiceError } from './aisense-client.js';
+import { entityCustomerKey, linkCustomerAttempt, validateCustomerId } from './customer-history.js';
 import {
   ATTEMPTS_COLLECTION, OUTCOMES_COLLECTION, attemptId, connectHistory, customerKey,
 } from './delivery-store.js';
@@ -7,7 +8,7 @@ import {
  * @typedef {import('@adobe/aio-lib-core-auth').TokenParams & {
  *   id?: string,
  *   source?: string,
- *   data?: { value?: { email?: string, created_at?: string, updated_at?: string, _isNew?: boolean } },
+ *   data?: { value?: { entity_id?: string | number, email?: string, created_at?: string, updated_at?: string, _isNew?: boolean } },
  *   WELCOME_CUSTOMER_KEY_SECRET?: string
  * }} WelcomeParams
  * @typedef {import('./delivery-store.js').DeliveryRecord} DeliveryRecord
@@ -25,6 +26,13 @@ export async function main(params) {
   }
   if (value?._isNew === false || createdAt !== updatedAt) {
     return { statusCode: 200, body: { skipped: true, reason: 'customer_updated' } };
+  }
+  let customerId;
+  try {
+    customerId = value?.entity_id === undefined ? undefined : validateCustomerId(value.entity_id);
+  } catch {
+    console.error('welcome_notifier_invalid_customer_id');
+    return { statusCode: 400, body: { error: 'invalid_customer_id' } };
   }
 
   const eventAt = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(createdAt)
@@ -48,11 +56,15 @@ export async function main(params) {
     status: 'received',
     event_at: eventAt,
   };
+  if (customerId === undefined) {
+    console.warn('welcome_notifier_customer_link_missing', { attempt_id: attempt._id });
+  }
   let client;
   let result;
   try {
     client = await connectHistory(params);
-    result = await deliver(client, attempt, email, createdAt);
+    result = await deliver(client, attempt, email, createdAt,
+      customerId === undefined ? undefined : entityCustomerKey(customerId, secret));
   } catch {
     console.error('welcome_delivery_history_failed', { attempt_id: attempt._id });
     result = { statusCode: 503, body: { error: 'delivery_history_unavailable', attempt_id: attempt._id } };
@@ -74,8 +86,9 @@ export async function main(params) {
  * @param {DeliveryRecord} attempt
  * @param {string} email
  * @param {string} createdAt
+ * @param {string | undefined} key
  */
-async function deliver(client, attempt, email, createdAt) {
+async function deliver(client, attempt, email, createdAt, key) {
   const attempts = client.collection(ATTEMPTS_COLLECTION);
   const outcomes = client.collection(OUTCOMES_COLLECTION);
   try {
@@ -84,6 +97,8 @@ async function deliver(client, attempt, email, createdAt) {
     // An ambiguous insert must never be followed by another outbound notification.
     const existing = await attempts.findOne({ _id: attempt._id });
     if (!existing) throw error;
+    if (existing.customer_key !== attempt.customer_key) throw new Error('customer_link_conflict');
+    if (key !== undefined) await linkCustomerAttempt(client, existing, key);
     const outcome = await outcomes.findOne({ _id: attempt._id });
     const record = outcome ?? existing;
     return {
@@ -95,6 +110,7 @@ async function deliver(client, attempt, email, createdAt) {
       },
     };
   }
+  if (key !== undefined) await linkCustomerAttempt(client, attempt, key);
 
   let captureId;
   try {

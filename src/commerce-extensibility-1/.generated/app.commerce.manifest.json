@@ -1,4 +1,19 @@
 {
+  "adminUi": {
+    "customer": {
+      "massActions": [
+        {
+          "aclProtected": true,
+          "id": "welcome-delivery-history",
+          "label": "Welcome Delivery History",
+          "path": "#/delivery-history",
+          "selectionLimit": 1,
+          "title": "Welcome Delivery History",
+          "type": "view"
+        }
+      ]
+    }
+  },
   "eventing": {
     "commerce": [
       {
@@ -6,6 +21,9 @@
           {
             "description": "Post-commit customer save. The handler skips updates.",
             "fields": [
+              {
+                "name": "entity_id"
+              },
               {
                 "name": "email"
               },
@@ -35,6 +53,6 @@
     "displayName": "Customer Welcome Notifier",
     "id": "customer-welcome-notifier",
     "upgradeMode": "manual",
-    "version": "1.0.0"
+    "version": "1.1.1"
   }
 }

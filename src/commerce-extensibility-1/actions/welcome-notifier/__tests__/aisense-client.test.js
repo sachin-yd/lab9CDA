@@ -4,6 +4,16 @@ import { notifyWelcome } from '../aisense-client.js';
 
 const session = { ok: true, json: async () => ({ capture_id: 'id-1', update_url: 'https://aisenseapi.com/services/v1/webhook_capture/id-1' }) };
 
+test('invalid capture IDs are rejected before notification and cannot enter history', async (t) => {
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => ({
+    ok: true, json: async () => ({ capture_id: 'synthetic@example.invalid',
+      update_url: 'https://aisenseapi.com/services/v1/webhook_capture/id-1' }),
+  }));
+  await assert.rejects(notifyWelcome('synthetic@example.invalid', '2026-01-02 03:04:05'),
+    error => error.category === 'invalid_capture_response');
+  assert.equal(fetchMock.mock.callCount(), 1);
+});
+
 test('does not retry a transient session error', async (t) => {
   const requests = [];
   t.mock.method(globalThis, 'fetch', async (url) => {

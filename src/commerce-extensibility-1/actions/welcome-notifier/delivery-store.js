@@ -1,6 +1,7 @@
 import { createHash, createHmac } from 'node:crypto';
 import auth from '@adobe/aio-lib-core-auth';
 import libDb from '@adobe/aio-lib-db';
+import { CUSTOMER_LINKS_COLLECTION } from './customer-history.js';
 
 /**
  * @typedef {{
@@ -51,4 +52,8 @@ export async function setupHistory(client) {
       { name: 'customer_event_desc' },
     );
   }
+  await client.collection(CUSTOMER_LINKS_COLLECTION).createIndex(
+    { customer_key: 1, event_at: -1, _id: -1 },
+    { name: 'customer_event_attempt_desc' },
+  );
 }

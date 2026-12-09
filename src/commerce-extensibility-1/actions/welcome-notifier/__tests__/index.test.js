@@ -7,17 +7,18 @@ import libDb from '@adobe/aio-lib-db';
 import { main } from '../index.js';
 import { main as setup } from '../../setup-database/index.js';
 import { ATTEMPTS_COLLECTION, OUTCOMES_COLLECTION } from '../delivery-store.js';
+import { CUSTOMER_LINKS_COLLECTION } from '../customer-history.js';
 
 const event = (value, id = 'event-1') => ({
   id, source: 'urn:commerce:test',
   WELCOME_CUSTOMER_KEY_SECRET: 'test-only-key-'.repeat(4),
   data: { value },
 });
-const created = { email: 'example@example.com', created_at: '2026-01-02 03:04:05', updated_at: '2026-01-02 03:04:05' };
+const created = { entity_id: '123', email: 'example@example.com', created_at: '2026-01-02 03:04:05', updated_at: '2026-01-02 03:04:05' };
 
 function database(t) {
   const collections = new Map();
-  for (const name of [ATTEMPTS_COLLECTION, OUTCOMES_COLLECTION]) {
+  for (const name of [ATTEMPTS_COLLECTION, OUTCOMES_COLLECTION, CUSTOMER_LINKS_COLLECTION]) {
     const records = new Map();
     const indexes = new Map();
     collections.set(name, {
@@ -41,6 +42,7 @@ function database(t) {
   return {
     attempts: collections.get(ATTEMPTS_COLLECTION),
     outcomes: collections.get(OUTCOMES_COLLECTION),
+    links: collections.get(CUSTOMER_LINKS_COLLECTION),
     client, init,
   };
 }
@@ -87,6 +89,11 @@ test('new account sends the event timestamp and returns the capture id', async (
   }
   assert.deepEqual(db.init.mock.calls[0].arguments[0], { token: 'test-token', region: 'amer' });
   assert.equal(db.client.close.mock.callCount(), 1);
+  const link = db.links.records.get(result.body.attempt_id);
+  assert.deepEqual(Object.keys(link).sort(), ['_id', 'customer_key', 'event_at']);
+  assert.match(link.customer_key, /^[a-f0-9]{64}$/);
+  assert.equal(link.event_at.toISOString(), attempt.event_at.toISOString());
+  assert.equal(JSON.stringify(link).includes(created.email), false);
 });
 
 test('redelivery resolves the existing attempt without another send or history entry', async (t) => {
@@ -179,6 +186,11 @@ test('a missing customer-key secret fails before accessing storage or sending', 
   assert.equal(result.statusCode, 500);
   assert.equal(db.init.mock.callCount(), 0);
   assert.equal(requests.length, 0);
+  const short = await main({ ...event(created), WELCOME_CUSTOMER_KEY_SECRET: 'short' });
+  assert.equal(short.statusCode, 500);
+  assert.equal(short.body.error, 'customer_key_secret_not_configured');
+  assert.equal(db.init.mock.callCount(), 0);
+  assert.equal(requests.length, 0);
 });
 
 test('remote failure stores a bounded category and is not resent on redelivery', async (t) => {
@@ -252,7 +264,7 @@ test('database authentication failure is explicit and never contacts the welcome
   assert.equal(requests.length, 0);
 });
 
-test('setup creates both customer/time indexes without inserting history and can run repeatedly', async (t) => {
+test('setup creates attempt/outcome indexes and the customer link pagination index idempotently', async (t) => {
   const db = database(t);
   for (let i = 0; i < 2; i++) {
     assert.deepEqual(await setup({}), { statusCode: 200, body: { configured: true, region: 'amer' } });
@@ -263,7 +275,46 @@ test('setup creates both customer/time indexes without inserting history and can
       key: { customer_key: 1, event_at: -1 }, options: { name: 'customer_event_desc' },
     });
   }
+  assert.equal(db.links.records.size, 0);
+  assert.deepEqual(db.links.indexes.get('customer_event_attempt_desc'), {
+    key: { customer_key: 1, event_at: -1, _id: -1 }, options: { name: 'customer_event_attempt_desc' },
+  });
   assert.equal(db.client.close.mock.callCount(), 2);
+});
+
+test('invalid supplied entity IDs fail before storage or notification, while updates still skip', async (t) => {
+  const db = database(t);
+  const requests = welcomeService(t);
+  for (const entity_id of [null, { $ne: null }, ['123'], '0', '01']) {
+    assert.equal((await main(event({ ...created, entity_id }))).statusCode, 400);
+  }
+  assert.equal(db.init.mock.callCount(), 0);
+  assert.equal(requests.length, 0);
+  const skipped = await main(event({ ...created, entity_id: undefined, updated_at: '2026-01-03 03:04:05' }));
+  assert.equal(skipped.body.skipped, true);
+});
+
+test('legacy events remain deliverable while a manual upgrade is pending, without guessing customer links', async (t) => {
+  const db = database(t);
+  const requests = welcomeService(t);
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const legacyEvent = event({ ...created, entity_id: undefined });
+  const first = await main(legacyEvent);
+  assert.equal(first.statusCode, 200);
+  assert.equal(first.body.capture_id, 'capture-123');
+  assert.equal(db.attempts.records.size, 1);
+  assert.equal(db.outcomes.records.size, 1);
+  assert.equal(db.links.records.size, 0);
+  assert.equal(requests.length, 2);
+  const duplicate = await main(legacyEvent);
+  assert.equal(duplicate.body.duplicate, true);
+  assert.equal(requests.length, 2);
+  assert.equal(warnings.mock.calls[0].arguments[0], 'welcome_notifier_customer_link_missing');
+  assert.equal(JSON.stringify(warnings.mock.calls).includes(created.email), false);
+  const linked = await main(event(created));
+  assert.equal(linked.body.duplicate, true);
+  assert.equal(db.links.records.size, 1);
+  assert.equal(requests.length, 2);
 });
 
 test('setup fails explicitly on index creation failure and closes its database connection', async (t) => {

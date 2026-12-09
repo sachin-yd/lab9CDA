@@ -1,0 +1,29 @@
+web: web-src
+
+# The [pre-app-build, pre-app-dev, pre-app-run] hooks are auto-generated. Do not remove or manually edit.
+hooks:
+  test: npm test
+  pre-app-deploy: node scripts/validate-deploy.cjs --welcome-secret-only
+  pre-app-build: EXTENSION=backend-ui/2 npx aio-commerce-lib-app hooks pre-app-build
+  pre-app-dev: EXTENSION=backend-ui/2 npx aio-commerce-lib-app hooks pre-app-dev
+  pre-app-run: EXTENSION=backend-ui/2 npx aio-commerce-lib-app hooks pre-app-run
+
+operations:
+  view:
+    - type: web
+      impl: index.html
+
+runtimeManifest:
+  packages:
+    welcome-history:
+      actions:
+        delivery-history:
+          function: ../commerce-extensibility-1/actions/delivery-history/index.js
+          web: 'yes'
+          runtime: nodejs:24
+          inputs:
+            WELCOME_CUSTOMER_KEY_SECRET: $WELCOME_CUSTOMER_KEY_SECRET
+          annotations:
+            final: true
+            include-ims-credentials: true
+            require-adobe-auth: true

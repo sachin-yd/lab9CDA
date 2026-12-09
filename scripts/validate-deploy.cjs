@@ -7,6 +7,13 @@ const REQUIRED_VALUES = [
   'AIO_PROJECT_WORKSPACE_DETAILS_SERVICES', 'WELCOME_CUSTOMER_KEY_SECRET',
 ];
 
+function validateWelcomeSecret(env) {
+  if (typeof env.WELCOME_CUSTOMER_KEY_SECRET !== 'string' ||
+      env.WELCOME_CUSTOMER_KEY_SECRET.trim().length < 32) {
+    throw new Error('WELCOME_CUSTOMER_KEY_SECRET must have at least 32 characters. Deploy through the configured GitHub Environment; do not replace the existing customer-key secret.');
+  }
+}
+
 function validateDeploy(env, workspace) {
   if (!['Stage', 'Production'].includes(workspace)) {
     throw new Error('Specify Stage or Production as the deployment target');
@@ -30,9 +37,7 @@ function validateDeploy(env, workspace) {
   if (!/^[^:\s]+:[^:\s]+$/.test(env.AIO_RUNTIME_AUTH)) {
     throw new Error('AIO_RUNTIME_AUTH must contain the complete namespace credential');
   }
-  if (env.WELCOME_CUSTOMER_KEY_SECRET.trim().length < 32) {
-    throw new Error('WELCOME_CUSTOMER_KEY_SECRET must have at least 32 characters');
-  }
+  validateWelcomeSecret(env);
   const scopes = env.SCOPES.split(',').map(scope => scope.trim());
   for (const scope of ['adobeio_api', 'adobeio.abdata.read', 'adobeio.abdata.write', 'adobeio.abdata.manage']) {
     if (!scopes.includes(scope)) throw new Error(`SCOPES is missing required deployment scope: ${scope}`);
@@ -53,12 +58,18 @@ function validateDeploy(env, workspace) {
   }
 }
 
-module.exports = { validateDeploy };
+module.exports = { validateDeploy, validateWelcomeSecret };
 
 if (require.main === module) {
   try {
-    validateDeploy(process.env, process.argv[2]);
-    console.log('Deployment credentials, project metadata, workspace, and required APIs validated.');
+    if (process.argv[2] === '--welcome-secret-only') {
+      require('@adobe/aio-lib-core-config').dotenv();
+      validateWelcomeSecret(process.env);
+      console.log('Welcome customer-key secret configured; value not displayed.');
+    } else {
+      validateDeploy(process.env, process.argv[2]);
+      console.log('Deployment credentials, project metadata, workspace, and required APIs validated.');
+    }
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

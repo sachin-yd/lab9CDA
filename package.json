@@ -1,29 +1,56 @@
 {
   "name": "customer-welcome-notifier",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "private": true,
   "dependencies": {
-    "@adobe/aio-commerce-lib-app": "^2.0.0",
+    "@adobe/aio-commerce-lib-admin-ui": "^1.1.0",
+    "@adobe/aio-commerce-lib-app": "^2.1.0",
     "@adobe/aio-commerce-lib-config": "1.8.0",
     "@adobe/aio-commerce-sdk": "^2.1.1",
     "@adobe/aio-lib-core-auth": "^1.2.0",
     "@adobe/aio-lib-db": "^1.1.0",
     "@ljharb/tsconfig": "^0.2.3",
+    "@react-spectrum/s2": "^1.5.1",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
     "ts-loader": "^9.6.2",
     "typescript": "^6.0.3"
   },
   "devDependencies": {
-    "@tsconfig/bases": "^1.0.30"
+    "@babel/core": "^7.29.7",
+    "@babel/preset-react": "^7.29.7",
+    "@tsconfig/bases": "^1.0.30",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3"
   },
   "description": "Notifies an external welcome service asynchronously when a new customer account is created via headless GraphQL registration.",
   "scripts": {
     "test": "node --test",
     "typecheck:actions": "tsc --noEmit -p tsconfig.json",
-    "typecheck": "npm run typecheck:actions",
+    "typecheck": "npm run typecheck:actions && npm run typecheck:web-src",
     "verify:artifacts": "node scripts/verify-generated-artifacts.cjs",
-    "postinstall": "npx aio-commerce-lib-app hooks postinstall"
+    "postinstall": "npx aio-commerce-lib-app hooks postinstall",
+    "typecheck:web-src": "tsc --noEmit -p src/commerce-backend-ui-2/web-src/tsconfig.json"
   },
   "imports": {
-    "#app.commerce.config": "./src/commerce-extensibility-1/.generated/app.commerce.config.js"
+    "#app.commerce.config": "./src/commerce-extensibility-1/.generated/app.commerce.config.js",
+    "#web/*": "./src/commerce-backend-ui-2/web-src/src/*"
+  },
+  "@parcel/bundler-default": {
+    "manualSharedBundles": [
+      {
+        "assets": [
+          "**/@react-spectrum/s2/**",
+          "src/commerce-backend-ui-2/web-src/*.{js,jsx,ts,tsx}"
+        ],
+        "name": "s2-styles",
+        "types": [
+          "css"
+        ]
+      }
+    ]
+  },
+  "@parcel/resolver-default": {
+    "packageExports": true
   }
 }

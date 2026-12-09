@@ -66,7 +66,7 @@ export async function notifyWelcome(email, createdAt) {
   const session = await post(CAPTURE_URL, {}, true);
   if (!session || typeof session !== 'object' ||
       !('capture_id' in session) || typeof session.capture_id !== 'string' ||
-      !session.capture_id || session.capture_id.length > 256 ||
+      !/^[A-Za-z0-9_.-]{1,256}$/.test(session.capture_id) ||
       !('update_url' in session) || typeof session.update_url !== 'string') {
     throw new WelcomeServiceError('invalid_capture_response');
   }
